@@ -18,8 +18,8 @@ SUPABASE_SERVICE_ROLE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
 OPENROUTER_API_KEYS = [k.strip() for k in os.environ.get("OPENROUTER_API_KEYS", "").split(",") if k.strip()]
 OPENROUTER_MODEL = "openrouter/free"
 
-SITE_BASE_URL = "https://www.globalremotehq.com/jobs"
-
+SITE_BASE_URL = "https://www.globalremotehq.com"
+#SITE_BASE_URL = "https://www.globalremotehq.com/jobs"
 # --- UTM tracking (so Google Analytics can attribute LinkedIn post traffic) ---
 UTM_SOURCE = "linkedin"
 UTM_MEDIUM = "social"
@@ -53,7 +53,8 @@ def build_tracked_url(slug: str) -> str:
         "utm_campaign": UTM_CAMPAIGN,
         "utm_content": slug,
     }
-    return f"{SITE_BASE_URL}/{slug}?{urlencode(params)}"
+    return f"{SITE_BASE_URL}"
+    #return f"{SITE_BASE_URL}/{slug}?{urlencode(params)}"
 
 
 # ============================================================================
