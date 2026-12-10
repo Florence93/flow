@@ -2,7 +2,7 @@ name: discover-boards
 
 on:
   schedule:
-    - cron: "0 3 * * 0"
+    - cron: "17 3 * * 0"      # Sundays 03:17 UTC (4:17am Lagos); off the hour to avoid GitHub delays
   workflow_dispatch:
 
 permissions:
@@ -15,7 +15,7 @@ concurrency:
 jobs:
   discover:
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: 120        # the one run that worked took 1h25m; 340 just burned 5h40m when Common Crawl was down
     steps:
       - uses: actions/checkout@v4
 
@@ -33,6 +33,8 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CC_COLLECTIONS: "2"     # scan 2 Common Crawl snapshots instead of 3
+          CC_MAX_PAGES: "200"     # index pages per domain per snapshot (default 400)
 
       - name: Commit updated board list
         run: |
@@ -41,4 +43,3 @@ jobs:
           git add scraper/discovered_boards.json
           git diff --cached --quiet || git commit -m "chore: refresh discovered boards [skip ci]"
           git push
-          
