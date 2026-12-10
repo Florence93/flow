@@ -1,0 +1,20 @@
+{
+  "greenhouse": [
+    "reddit", "coinbase", "pinterest", "samsara", "okta", "airbnb",
+    "stripe", "databricks", "datadog", "instacart", "doordash", "lyft",
+    "robinhood", "figma", "discord", "duolingo", "gitlab", "cloudflare",
+    "asana", "dropbox", "twilio", "affirm", "brex", "chime", "gusto",
+    "mongodb", "elastic", "fivetran", "hubspot", "squarespace", "etsy",
+    "peloton", "carta", "toast", "samsara", "angi", "betterment",
+    "sofi", "upstart", "opendoor", "zillow", "vimeo", "grammarly"
+  ],
+  "lever": [
+    "plaid", "palantir", "spotify", "kraken", "applied", "rover"
+  ],
+  "ashby": [
+    "ramp", "notion", "openai", "linear", "mercury", "deel", "retool"
+  ],
+  "workable": [],
+  "smartrecruiters": [],
+  "recruitee": []
+}

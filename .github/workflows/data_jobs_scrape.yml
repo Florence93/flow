@@ -1,0 +1,41 @@
+name: scrape-data-jobs
+
+on:
+  schedule:
+    - cron: "30 */3 * * *"      # offset 30 min from the other scraper
+  workflow_dispatch: {}
+
+concurrency:
+  group: scrape-data-jobs       # different group, so it doesn't queue behind scrape.yml
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scraper_datajobs/requirements.txt
+
+      - run: pip install -r scraper_datajobs/requirements.txt
+
+      - name: Restore rejected-jobs cache
+        uses: actions/cache@v4
+        with:
+          path: scraper_datajobs/rejected_jobs.json
+          key: datajobs-rejected-${{ github.run_id }}
+          restore-keys: datajobs-rejected-
+
+      - name: Scrape ATS boards into Supabase
+        working-directory: scraper_datajobs
+        run: python ats_scraper.py --once
+        env:
+          SUPABASE_URL: ${{ secrets.DATAJOBS_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.DATAJOBS_SUPABASE_SERVICE_ROLE_KEY }}
+          MAX_AGE_DAYS: "30"
+          JOB_TTL_DAYS: "60"
