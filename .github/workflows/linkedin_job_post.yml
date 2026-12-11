@@ -2,11 +2,9 @@ name: LinkedIn job poster
 
 on:
   schedule:
-    - cron: "3 7 * * *"
-    - cron: "4 8 * * *"
-    - cron: "5 9 * * *"
-    - cron: "6 10 * * *"
-    - cron: "7 11 * * *"
+    - cron: "0 13 * * *"
+    - cron: "0 14 * * *"
+    - cron: "0 15 * * *"
   workflow_dispatch: {}
   
 concurrency:
