@@ -50,6 +50,19 @@ import httpx
 import nh3
 from dotenv import load_dotenv
 
+try:
+    from job_source_protection import (
+        is_managed_row,
+        is_missing_source_column_error,
+        strip_source_fields,
+    )
+except ImportError:  # package-style execution
+    from scraper.job_source_protection import (
+        is_managed_row,
+        is_missing_source_column_error,
+        strip_source_fields,
+    )
+
 load_dotenv()
 log = logging.getLogger("ats")
 
@@ -460,12 +473,13 @@ def job_slug(j: Job, company_slug: str) -> str:
     return f"{slugify(j.title)[:60].strip('-')}-{company_slug[:30].strip('-')}-{h}"
 
 
-MANAGED_RE = re.compile(r"-[0-9a-f]{8}$")
-
-
 def is_managed(row: dict) -> bool:
-    """Rows this tool created: hash-suffixed slug and no employer owner."""
-    return row.get("owner_id") is None and bool(MANAGED_RE.search(row.get("slug", "")))
+    """Rows this tool may close, patch or reopen.
+
+    Curated entry-level rows, other-source rows and owner rows are never
+    managed. See job_source_protection.py.
+    """
+    return is_managed_row(row)
 
 
 # --------------------------------------------------------------------------- #
@@ -845,6 +859,9 @@ class Engine:
             "posted_at": to_iso(j.posted_at) or now_iso(),
             "eligible_countries": countries or None,
             "eligible_states": states,
+            "source": "ats_scraper",
+            "external_id": f"{j.ats}:{j.board}:{j.external_id}",
+            "is_curated": False,
         }
 
     async def _detail(self, j: Job):
@@ -881,22 +898,38 @@ class Engine:
         if company_id not in self.known:
             rows = []
             if not company_id.startswith("dry-"):
-                rows = await self.db.select(
-                    "jobs", {"select": "slug,status,title,application_url,owner_id", "company_id": f"eq.{company_id}"}
-                )
+                try:
+                    rows = await self.db.select(
+                        "jobs",
+                        {
+                            "select": "slug,status,title,application_url,owner_id,source,external_id,is_curated",
+                            "company_id": f"eq.{company_id}",
+                        },
+                    )
+                except RuntimeError as e:
+                    if not is_missing_source_column_error(e):
+                        raise
+                    log.warning("Source columns missing, using legacy job select: %s", e)
+                    rows = await self.db.select(
+                        "jobs", {"select": "slug,status,title,application_url,owner_id", "company_id": f"eq.{company_id}"}
+                    )
             self.known[company_id] = {r["slug"]: r for r in rows}
         existing = self.known[company_id]
 
         # ---- new jobs
         existing_titles = {(r["title"] or "").strip().lower() for r in existing.values()}
-        seen_new, new = set(), []
+        existing_urls = {(r.get("application_url") or "").strip() for r in existing.values()}
+        seen_new, seen_urls, new = set(), set(), []
         for s, j in live.items():
             t = j.title.strip()[:250].lower()
             if s in existing or s in self.rejected or not is_recent(j):
                 continue
+            if j.url.strip() in existing_urls or j.url.strip() in seen_urls:
+                continue
             if t in existing_titles or t in seen_new:
                 continue
             seen_new.add(t)
+            seen_urls.add(j.url.strip())
             new.append((s, j))
         await asyncio.gather(*(self._detail(j) for _, j in new))
         good = []
@@ -917,16 +950,27 @@ class Engine:
                     log.info("[dry] NEW  %s | %s", name, r["title"])
             else:
                 for i in range(0, len(new_rows), 50):
-                    await self.db.insert("jobs", new_rows[i:i + 50], on_conflict="slug", ignore_dupes=True)
+                    chunk = new_rows[i:i + 50]
+                    try:
+                        await self.db.insert("jobs", chunk, on_conflict="slug", ignore_dupes=True)
+                    except RuntimeError as e:
+                        if not is_missing_source_column_error(e):
+                            raise
+                        log.warning("Source columns missing, inserting without them: %s", e)
+                        await self.db.insert(
+                            "jobs", strip_source_fields(chunk), on_conflict="slug", ignore_dupes=True
+                        )
                 for r in new_rows:
                     existing[r["slug"]] = {"slug": r["slug"], "status": "published", "title": r["title"],
-                                           "application_url": r["application_url"], "owner_id": None}
+                                           "application_url": r["application_url"], "owner_id": None,
+                                           "source": "ats_scraper", "external_id": r["external_id"],
+                                           "is_curated": False}
             stats["new"] = len(new_rows)
 
         # ---- edited / reopened jobs
         for s, j in live.items():
             r = existing.get(s)
-            if not r:
+            if not r or not is_managed(r):
                 continue
             prev = self.hashes.get(s)
             changed = (prev is not None and prev != live_hash[s]) or r["title"] != j.title.strip()[:250] \
